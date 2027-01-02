@@ -110,7 +110,7 @@ Sign in at `/login` (there's no sign-up page; see [Users and roles](#users-and-r
 | **Transactions** `/transactions` | Filter by month, wallet and status. Rows that need a decision have [one-click actions](#one-click-actions). Click a row to edit wallet, amount, type, status or description. **+ New** adds a manual entry (expense, income, refund or adjustment; an adjustment must reference a related transaction). |
 | **Rules** `/rules` | Merchant rules: pattern, match type (`exact` / `contains`), target wallet, and whether Telegram should ask for confirmation. Create, edit and delete. |
 | **Stats** `/stats` | Spend per wallet for the month, a 6-month trend per wallet, and the top 5 merchants. |
-| **Users** `/users` | Admins only. Invite users and remove them. |
+| **Users** `/users` | Admins only. Invite users, set their usernames and remove them. |
 
 ### One-click actions
 
@@ -140,21 +140,22 @@ They learn rules the way the Telegram buttons do:
 Accounts are invite-only, and public sign-up is disabled.
 
 - **First admin:** `bun run create-admin -- --email you@example.com` (prompts for the password without echoing it), or the one-time `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` variables described in [deploy.md](deploy.md#first-admin). Passwords need at least 12 characters.
-- **More users:** an admin opens **Users**, sets the invitee's email, name, initial password and role, and shares the password out of band.
+- **More users:** an admin opens **Users**, sets the invitee's email, optional username, name, initial password and role, and shares the password out of band.
+- **Usernames:** every account has an email, and can also have a username to sign in with instead: 3 to 30 letters, digits, `_` or `.`, in any case. Admins set or change it on the **Users** page.
 - **Roles:** every signed-in user has full access to wallets, transactions, rules and stats. `admin` additionally manages users. Removing a user ends their sessions immediately.
 
 ## Demo mode
 
 An instance running with `DEMO_MODE=true`, such as the public live demo, is a sandbox on fake data. Setting one up is covered in [deploy.md](deploy.md#public-demo-instance-coolify--github-app).
 
-- **One shared login.** Everyone signs in as `demo@example.com` / `revbudget-demo`, a regular user, so there's no **Users** page. Only sign-in, sign-out and session checks work under `/api/auth/*`. Anything else, such as changing the password, returns 403 `demo_locked`.
+- **One shared login.** Everyone signs in as `demo@example.com` / `revbudget-demo`, a regular user, so there's no **Users** page. Only email sign-in, sign-out and session checks work under `/api/auth/*`. Anything else, such as changing the password, returns 403 `demo_locked`.
 - **Notification simulator.** The dashboard stands in for the phone. Each sample chip sends its text to `POST /api/demo/notifications`, which runs it through the same pipeline as the webhook. Each sample has a known outcome on fresh demo data (`classified`, `pending`, `pending_confirmation` or `parse_failed`), so you can watch it land and settle it with the [one-click actions](#one-click-actions). The simulator needs a session and is rate-limited.
 - **No Telegram, no Ollama.** The server refuses to start with Telegram configured and forces `OLLAMA_ENABLED=false`, so unparseable text is recorded as a parse failure right away.
 - **Nightly reset.** At midnight `APP_TIMEZONE`, all data and sessions are wiped and the demo is seeded again, which signs everyone out.
 
 ## API reference
 
-Everything under `/api` except `/api/health`, `/api/meta`, `/api/auth/*` and `/api/webhook/*` requires a session cookie (from `POST /api/auth/sign-in/email`). The dashboard calls these routes through a typed client (`hc<AppType>`), so request and response types are checked at compile time.
+Everything under `/api` except `/api/health`, `/api/meta`, `/api/auth/*` and `/api/webhook/*` requires a session cookie (from `POST /api/auth/sign-in/email` or `/sign-in/username`). The dashboard calls these routes through a typed client (`hc<AppType>`), so request and response types are checked at compile time.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -163,9 +164,10 @@ Everything under `/api` except `/api/health`, `/api/meta`, `/api/auth/*` and `/a
 | POST | `/api/demo/notifications` | Demo only, otherwise a JSON 404. Rate-limited. `{ "text": "…" }` (1 to 500 characters) → `{ "ok": true, "status", "transactionId" }`, where `transactionId` is `null` for `parse_failed`. |
 | POST | `/api/webhook/revolut` | `X-Webhook-Secret` header. See [Sending notifications](#sending-notifications). |
 | POST | `/api/auth/sign-in/email` | Sets the session cookie. 5 attempts/min per IP. |
+| POST | `/api/auth/sign-in/username` | The same with `{ username, password }`, and its own 5 attempts/min per IP. |
 | POST | `/api/auth/sign-out` | |
 | GET | `/api/auth/get-session` | |
-| GET · POST | `/api/auth/admin/*` | better-auth admin plugin (`list-users`, `create-user`, `remove-user`, …). Admin role only. |
+| GET · POST | `/api/auth/admin/*` | better-auth admin plugin (`list-users`, `create-user`, `update-user`, `remove-user`, …). Admin role only. |
 | GET · POST | `/api/wallets` | |
 | GET · PUT · DELETE | `/api/wallets/:id` | DELETE sends the wallet's transactions back to `pending`. |
 | GET · POST | `/api/transactions` | GET filters: `month` (`YYYY-MM`), `walletId`, `status`, `type`, `limit` (≤ 500), `offset` |
@@ -184,7 +186,7 @@ App routes share one error shape: `{ "error": "<code>", "issues"?: [{ "path", "m
 | Apply migrations | `bun run db:migrate` |
 | Insert the 7 default wallets (only if there are none) | `bun run db:seed` |
 | Load demo data (refuses when `NODE_ENV=production`) | `bun run db:seed:demo` |
-| Create a user from the CLI | `bun run create-admin -- --email <email> [--role admin\|user]` |
+| Create a user from the CLI | `bun run create-admin -- --email <email> [--username <name>] [--role admin\|user]` |
 | Generate a migration after editing `server/src/db/schema.ts` | `bun run db:generate` |
 | Check a deployment's auth end to end | `bun run qa:auth` (see [deploy.md](deploy.md#verifying-a-deployment)) |
 
@@ -200,7 +202,7 @@ To start over locally, stop the server and delete `data/revbudget.db*`. Delete i
 | Webhook replies `parse_failed` | The text doesn't match a [recognized format](#sending-notifications) (e.g. a non-English notification). It's kept in `parse_failures`. Enable Ollama or add a matcher plus a test in `server/src/services/notification-parser.ts`. |
 | Sign-in returns `403` | The browser's origin isn't trusted. Set `DASHBOARD_ORIGIN` to the exact URL you open, and add any others (e.g. a LAN IP) to `TRUSTED_ORIGINS`. |
 | Signed in, but bounced back to `/login` in production | The session cookie is `Secure`, so the site must be served over `https://` and `BETTER_AUTH_URL` must be that `https://` URL. |
-| Sign-in returns `429` | 5 attempts per minute per IP. Wait a minute. |
+| Sign-in returns `429` | 5 attempts per minute per IP, counted separately for email and username. Wait a minute. |
 | Bot doesn't answer | `TELEGRAM_CHAT_ID` isn't the chat you're writing from (other chats are dropped silently), or the token/chat id is unset. The boot log shows whether the bot started. |
 | Telegram logs `409 Conflict` | Two instances are polling the same bot token. Stop the old one (on Coolify, use the *Recreate* deployment strategy). |
 | `db:migrate` fails locally | Dev only: delete `data/revbudget.db*` and run `bun run db:migrate` again. |

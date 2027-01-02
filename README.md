@@ -149,7 +149,7 @@ To go further, see:
 |---|---|---|
 | Tunnel-only ingress, no published ports | `docker-compose.yml` | Nothing to port-scan; Cloudflare terminates TLS |
 | Invite-only cookie sessions: `HttpOnly`, `Secure`, `SameSite=Lax`, 7-day expiry | `server/src/lib/auth.ts` | No tokens reachable from JS; stolen sessions expire |
-| Sign-in limited to 5/min per IP, no account enumeration | `server/src/lib/auth.ts` | Password guessing |
+| Sign-in by email or username, each limited to 5/min per IP, no account enumeration | `server/src/lib/auth.ts` | Password guessing |
 | Exact-match origin allowlist plus better-auth Origin check | `server/src/config.ts`, `server/src/app.ts` | CSRF and cross-origin reads |
 | Webhook rate limit *before* a timing-safe secret check | `server/src/routes/webhook.ts` | Forged notifications, brute force, flooding |
 | Zod on every input, 64 KB body limit, amounts capped at €1M | `shared/src/schemas.ts`, `server/src/app.ts` | Malformed input and ledger corruption |

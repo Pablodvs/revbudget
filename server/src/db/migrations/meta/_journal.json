@@ -50,6 +50,13 @@
       "when": 1790801105231,
       "tag": "0006_related_tx_index",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798912709068,
+      "tag": "0007_user_username",
+      "breakpoints": true
     }
   ]
 }

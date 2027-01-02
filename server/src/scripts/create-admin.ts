@@ -3,7 +3,13 @@ import { db } from '../db';
 import { user } from '../db/schema';
 import { auth } from '../lib/auth';
 
-type Args = { email: string; password?: string; name?: string; role: 'admin' | 'user' };
+type Args = {
+  email: string;
+  username?: string;
+  password?: string;
+  name?: string;
+  role: 'admin' | 'user';
+};
 
 function parseArgs(): Args {
   const out: Partial<Args> = { role: 'admin' };
@@ -13,6 +19,9 @@ function parseArgs(): Args {
     const next = argv[i + 1];
     if ((flag === '--email' || flag === '-e') && next) {
       out.email = next;
+      i++;
+    } else if ((flag === '--username' || flag === '-u') && next) {
+      out.username = next;
       i++;
     } else if ((flag === '--password' || flag === '-p') && next) {
       out.password = next;
@@ -33,7 +42,7 @@ function parseArgs(): Args {
 
 function printHelpAndExit(code: number): never {
   console.error(
-    'Usage: bun run create-admin -- --email <email> [--password <pw>] [--name <name>] [--role admin|user]\n' +
+    'Usage: bun run create-admin -- --email <email> [--username <name>] [--password <pw>] [--name <name>] [--role admin|user]\n' +
       'Omit --password to be prompted with hidden input (keeps it out of ps and shell history).',
   );
   process.exit(code);
@@ -92,7 +101,7 @@ function promptPassword(promptText: string): Promise<string> {
 }
 
 async function main() {
-  const { email, name, role, password: passwordArg } = parseArgs();
+  const { email, username, name, role, password: passwordArg } = parseArgs();
   const password = passwordArg ?? (await promptPassword('Password (input hidden): '));
   if (password.length < 12) {
     console.error('[create-admin] password must be at least 12 characters');
@@ -104,7 +113,13 @@ async function main() {
     process.exit(1);
   }
   await auth.api.createUser({
-    body: { email, password, name: name ?? email.split('@')[0] ?? email, role },
+    body: {
+      email,
+      password,
+      name: name ?? email.split('@')[0] ?? email,
+      role,
+      data: username ? { username } : undefined,
+    },
   });
   console.log(`[create-admin] created ${role}: ${email}`);
 }

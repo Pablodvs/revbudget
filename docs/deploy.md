@@ -137,7 +137,7 @@ With `DEMO_MODE=true`, the server:
 
 - seeds fake data on first boot (when there are no transactions), with the demo login `demo@example.com` / `revbudget-demo` as a **non-admin** user;
 - wipes all data and sessions every night at midnight `APP_TIMEZONE`, and seeds again, so a new month never starts empty;
-- allows only sign-in, sign-out and get-session under `/api/auth/*`, and answers anything else, such as a password change, with 403 `demo_locked`;
+- allows only email sign-in, sign-out and get-session under `/api/auth/*`, and answers anything else, such as a password change, with 403 `demo_locked`;
 - mounts `POST /api/demo/notifications`, which backs the dashboard's notification simulator;
 - forces `OLLAMA_ENABLED=false`, and refuses to start if Telegram is configured.
 
@@ -228,6 +228,8 @@ Sign-up is disabled, so the first account has to be created out of band. Pick on
   bun run create-admin -- --email you@example.com                            # from a checkout
   docker compose exec -u bun app bun /app/dist/create-admin.js --email you@example.com   # in Docker
   ```
+
+  Add `--username <name>` to sign in with a username as well.
 
 - **Boot-time bootstrap.** Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (≥ 12 characters). The server creates that admin on boot, but only if no users exist. Remove both variables after the first successful start.
 

@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { admin } from 'better-auth/plugins';
+import { admin, username } from 'better-auth/plugins';
 import { config } from '../config';
 import { db } from '../db';
 import { CLIENT_IP_HEADER } from './client-ip';
@@ -48,9 +48,14 @@ export const auth = betterAuth({
       // customRules is the one knob that overrides the built-in special rule.
       // 5/min is stricter over a minute than the default's 3-per-10s bursts.
       '/sign-in/email': { window: 60, max: 5 },
+      // Its own bucket: the limiter keys on IP + path, so an IP gets 10 sign-in
+      // attempts a minute across the two.
+      '/sign-in/username': { window: 60, max: 5 },
     },
   },
-  plugins: [admin()],
+  // Unauthenticated, and would tell anyone which usernames exist.
+  disabledPaths: ['/is-username-available'],
+  plugins: [admin(), username({ displayUsername: false })],
 });
 
 export type Auth = typeof auth;
