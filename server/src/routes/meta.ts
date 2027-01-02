@@ -13,7 +13,14 @@ export const metaRoute = new Hono().get('/', (c) => {
         demoLogin: { email: DEMO_EMAIL, password: DEMO_PASSWORD },
         resetsAt: nextResetAt(new Date()).toISOString(),
         samples: DEMO_SAMPLES,
+        passwordReset: false,
       }
-    : { demo: false, demoLogin: null, resetsAt: null, samples: [] };
+    : {
+        demo: false,
+        demoLogin: null,
+        resetsAt: null,
+        samples: [],
+        passwordReset: config.mail !== null,
+      };
   return c.json(meta);
 });

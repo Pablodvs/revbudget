@@ -126,6 +126,8 @@ describe('demo auth lock', () => {
 
   test.each([
     ['POST', 'change-password', { currentPassword: PASSWORD, newPassword: 'taken-over-123' }],
+    ['POST', 'request-password-reset', { email: EMAIL }],
+    ['POST', 'reset-password', { token: 'x', newPassword: 'taken-over-123' }],
     ['POST', 'update-user', { name: 'Taken over' }],
     ['POST', 'change-email', { newEmail: 'taken@example.com' }],
     ['POST', 'delete-user', {}],

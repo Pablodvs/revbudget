@@ -9,6 +9,7 @@ RevBudget ships as a single Docker image: the Hono server, the built dashboard a
 - [Coolify](#coolify)
 - [Public demo instance (Coolify + GitHub App)](#public-demo-instance-coolify--github-app)
 - [First admin](#first-admin)
+- [Password reset email (optional)](#password-reset-email-optional)
 - [Ollama (optional)](#ollama-optional)
 - [Data, migrations and backups](#data-migrations-and-backups)
 - [Verifying a deployment](#verifying-a-deployment)
@@ -53,6 +54,7 @@ Everything is configured through environment variables, validated at boot. A bad
 | `DASHBOARD_ORIGIN` | yes* | The public origin, e.g. `https://budget.example.com`. |
 | `BETTER_AUTH_URL` | yes* | The same public `https://` URL. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Both are needed to enable the bot (see [usage](usage.md#telegram-bot)). |
+| `SMTP_URL`, `EMAIL_FROM` | no | Both are needed to enable "Forgot password?". See [Password reset email](#password-reset-email-optional). |
 | `OLLAMA_ENABLED`, `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_MS` | no | See [Ollama](#ollama-optional). |
 | `TRUSTED_ORIGINS`, `APP_TIMEZONE`, `LOG_NOTIFICATION_TEXT` | no | Extra CORS/auth origins, month boundaries (default `Europe/Madrid`), raw-text logging (default off). |
 | `DEMO_MODE` | no | `true` turns the instance into a public demo with fake data (default `false`). See [Public demo instance](#public-demo-instance-coolify--github-app). |
@@ -139,7 +141,7 @@ With `DEMO_MODE=true`, the server:
 - wipes all data and sessions every night at midnight `APP_TIMEZONE`, and seeds again, so a new month never starts empty;
 - allows only sign-in, sign-out and get-session under `/api/auth/*`, and answers anything else, such as a password change, with 403 `demo_locked`;
 - mounts `POST /api/demo/notifications`, which backs the dashboard's notification simulator;
-- forces `OLLAMA_ENABLED=false`, and refuses to start if Telegram is configured.
+- forces `OLLAMA_ENABLED=false`, and refuses to start if Telegram or mail is configured.
 
 What visitors see is in [usage.md](usage.md#demo-mode). The threat model is in [SECURITY.md](../SECURITY.md#public-demo).
 
@@ -170,6 +172,7 @@ What visitors see is in [usage.md](usage.md#demo-mode). The threat model is in [
 
    - **Generate both secrets anew, and never reuse prod's.** The demo is public and less trusted, so nothing that leaks from it may work against prod.
    - **No Telegram.** Leave `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` unset: the server refuses to start with Telegram and `DEMO_MODE` together.
+   - **No mail.** Leave `SMTP_URL` and `EMAIL_FROM` unset too, for the same reason.
    - `OLLAMA_ENABLED=false` is forced in demo mode anyway. Setting it makes that visible in Coolify.
    - `APP_TIMEZONE` (optional, default `Europe/Madrid`) decides when midnight is.
 5. **Ingress.** Route the demo hostname the same way prod is routed:
@@ -234,6 +237,24 @@ Sign-up is disabled, so the first account has to be created out of band. Pick on
 After that, admins invite everyone else from the dashboard's **Users** page.
 
 Never use `bun run db:seed:demo` for a deployment. Its admin password is published in the README, so it refuses to run when `NODE_ENV=production` or when the configured origin isn't `localhost`. A public demo uses [`DEMO_MODE=true`](#public-demo-instance-coolify--github-app) instead, which seeds a non-admin demo user.
+
+## Password reset email (optional)
+
+With a mail server configured, the sign-in page shows **Forgot password?** and emails a link to choose a new password. Any provider that offers SMTP works:
+
+```bash
+SMTP_URL=smtp://user:password@smtp.example.com:587
+EMAIL_FROM=RevBudget <no-reply@example.com>
+```
+
+- Use `smtp://` for STARTTLS (usually port 587) and `smtps://` for TLS from the start (port 465). Mail is never sent unencrypted, except to a server on `localhost`, and the server's certificate must be valid.
+- Percent-encode special characters in the user and password (`@` is `%40`, `/` is `%2F`, `$` is `%24`).
+- `EMAIL_FROM` must be a sender your provider accepts. Set up SPF and DKIM for its domain, or the emails land in spam.
+- Links point to `DASHBOARD_ORIGIN` (or `BETTER_AUTH_URL` if it's unset), so it must be the URL people open.
+
+To test it, request a link for your own account. The app always answers the same, so check the logs: `password_reset_sent` means the mail server accepted the message, and `password_reset_failed` comes with the error code (`EAUTH` is a wrong user or password).
+
+With both variables blank the feature is off: no link on the sign-in page, and the endpoint answers 400.
 
 ## Ollama (optional)
 

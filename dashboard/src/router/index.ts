@@ -19,6 +19,18 @@ export const router = createRouter({
       meta: { public: true, title: 'Sign in' },
     },
     {
+      path: '/forgot-password',
+      name: 'forgot-password',
+      component: () => import('../views/ForgotPasswordView.vue'),
+      meta: { public: true, title: 'Forgot password' },
+    },
+    {
+      path: '/reset-password',
+      name: 'reset-password',
+      component: () => import('../views/ResetPasswordView.vue'),
+      meta: { public: true, title: 'Reset password' },
+    },
+    {
       path: '/',
       name: 'overview',
       component: () => import('../views/OverviewView.vue'),

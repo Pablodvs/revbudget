@@ -141,6 +141,7 @@ Accounts are invite-only, and public sign-up is disabled.
 
 - **First admin:** `bun run create-admin -- --email you@example.com` (prompts for the password without echoing it), or the one-time `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` variables described in [deploy.md](deploy.md#first-admin). Passwords need at least 12 characters.
 - **More users:** an admin opens **Users**, sets the invitee's email, name, initial password and role, and shares the password out of band.
+- **Forgotten password:** if the server [can send mail](deploy.md#password-reset-email-optional), **Forgot password?** on the sign-in page emails a link to choose a new one. It works once, for 1 hour, and using it signs the user out everywhere.
 - **Roles:** every signed-in user has full access to wallets, transactions, rules and stats. `admin` additionally manages users. Removing a user ends their sessions immediately.
 
 ## Demo mode
@@ -159,11 +160,13 @@ Everything under `/api` except `/api/health`, `/api/meta`, `/api/auth/*` and `/a
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/health` | `{ "ok": true }` |
-| GET | `/api/meta` | `{ demo, demoLogin, resetsAt, samples }`. On a [demo](#demo-mode): `demo: true`, the login as `{ email, password }`, the next reset as ISO-8601, and the simulator's `samples` as `[{ id, label, text, expect }]`. Otherwise `false`, `null`, `null` and `[]`. |
+| GET | `/api/meta` | `{ demo, demoLogin, resetsAt, samples, passwordReset }`. `passwordReset` says whether **Forgot password?** works. On a [demo](#demo-mode): `demo: true`, the login as `{ email, password }`, the next reset as ISO-8601, and the simulator's `samples` as `[{ id, label, text, expect }]`. Otherwise the first four are `false`, `null`, `null` and `[]`. |
 | POST | `/api/demo/notifications` | Demo only, otherwise a JSON 404. Rate-limited. `{ "text": "…" }` (1 to 500 characters) → `{ "ok": true, "status", "transactionId" }`, where `transactionId` is `null` for `parse_failed`. |
 | POST | `/api/webhook/revolut` | `X-Webhook-Secret` header. See [Sending notifications](#sending-notifications). |
 | POST | `/api/auth/sign-in/email` | Sets the session cookie. 5 attempts/min per IP. |
 | POST | `/api/auth/sign-out` | |
+| POST | `/api/auth/request-password-reset` | `{ "email" }`. Same answer whether or not the account exists. 3 requests/min per IP. 400 `RESET_PASSWORD_DISABLED` without [mail](deploy.md#password-reset-email-optional). |
+| POST | `/api/auth/reset-password` | `{ "token", "newPassword" }`, with the token from the email. 400 `INVALID_TOKEN` if it expired or was used. |
 | GET | `/api/auth/get-session` | |
 | GET · POST | `/api/auth/admin/*` | better-auth admin plugin (`list-users`, `create-user`, `remove-user`, …). Admin role only. |
 | GET · POST | `/api/wallets` | |
@@ -201,6 +204,7 @@ To start over locally, stop the server and delete `data/revbudget.db*`. Delete i
 | Sign-in returns `403` | The browser's origin isn't trusted. Set `DASHBOARD_ORIGIN` to the exact URL you open, and add any others (e.g. a LAN IP) to `TRUSTED_ORIGINS`. |
 | Signed in, but bounced back to `/login` in production | The session cookie is `Secure`, so the site must be served over `https://` and `BETTER_AUTH_URL` must be that `https://` URL. |
 | Sign-in returns `429` | 5 attempts per minute per IP. Wait a minute. |
+| The password reset email doesn't arrive | Check the spam folder, then the logs for `password_reset_failed` and its error code. Nothing is sent for an email without an account. |
 | Bot doesn't answer | `TELEGRAM_CHAT_ID` isn't the chat you're writing from (other chats are dropped silently), or the token/chat id is unset. The boot log shows whether the bot started. |
 | Telegram logs `409 Conflict` | Two instances are polling the same bot token. Stop the old one (on Coolify, use the *Recreate* deployment strategy). |
 | `db:migrate` fails locally | Dev only: delete `data/revbudget.db*` and run `bun run db:migrate` again. |

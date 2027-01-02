@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useMeta } from '../composables/useMeta';
 import { authClient } from '../lib/auth';
 
@@ -102,6 +102,9 @@ function submit() {
         />
       </label>
       <p v-if="error" role="alert" class="text-sm text-red-400">{{ error }}</p>
+      <p v-else-if="route.query.reset" role="status" class="text-sm text-emerald-300">
+        Password changed. Sign in with the new one.
+      </p>
       <!-- In the demo, the demo button is the main action; this one steps back. -->
       <button
         type="submit"
@@ -115,6 +118,13 @@ function submit() {
       >
         {{ submitting ? 'Signing in…' : 'Sign in' }}
       </button>
+      <RouterLink
+        v-if="meta.data.value?.passwordReset"
+        to="/forgot-password"
+        class="block text-center text-sm text-zinc-400 hover:text-zinc-100"
+      >
+        Forgot password?
+      </RouterLink>
     </form>
   </div>
 </template>

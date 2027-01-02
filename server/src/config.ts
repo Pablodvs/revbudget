@@ -23,6 +23,26 @@ const Bool = (fallback: boolean) =>
     .default(fallback)
     .transform((v) => (typeof v === 'boolean' ? v : ['true', '1'].includes(v.toLowerCase())));
 
+// a@example.com, RevBudget <a@example.com> or "Budget, Inc." <a@example.com>.
+// Checked at boot because nodemailer only refuses a bad sender when it sends.
+const isMailbox = (v: string) =>
+  z.email().safeParse(v.match(/^(?:"[^"\\]*"\s*|[^"\\<>@,;:()[\]]*)<([^<>]+)>$/)?.[1] ?? v).success;
+
+// Only the server and its login: an unescaped "/", "?" or "#" in the password
+// would otherwise end the host early, and query parameters would reach
+// nodemailer, where some turn on logging of whole messages.
+const isSmtpUrl = (v: string) => {
+  if (!URL.canParse(v)) return false;
+  const { protocol, hostname, pathname, search, hash } = new URL(v);
+  return (
+    ['smtp:', 'smtps:'].includes(protocol) &&
+    hostname !== '' &&
+    ['', '/'].includes(pathname) &&
+    !search &&
+    !hash
+  );
+};
+
 const EnvSchema = z
   .object({
     PORT: z.coerce.number().int().positive().default(3000),
@@ -31,6 +51,19 @@ const EnvSchema = z
     // are only stored (see services/telegram.ts).
     TELEGRAM_BOT_TOKEN: z.string().min(10).optional(),
     TELEGRAM_CHAT_ID: z.coerce.number().int().optional(),
+    // Optional as a pair: without them there is no password reset by email
+    // (see services/mail.ts). The messages never echo the URL: it has a password.
+    SMTP_URL: z
+      .string()
+      .refine(
+        isSmtpUrl,
+        'must look like smtp://user:password@host:587 or smtps://user:password@host:465, with special characters in the user and password percent-encoded and nothing after the port',
+      )
+      .optional(),
+    EMAIL_FROM: z
+      .string()
+      .refine(isMailbox, 'must be an address, or a name and an address: RevBudget <a@example.com>')
+      .optional(),
     WEBHOOK_SECRET: Secret('WEBHOOK_SECRET'),
     BETTER_AUTH_SECRET: Secret('BETTER_AUTH_SECRET'),
     BETTER_AUTH_URL: z.string().url().optional(),
@@ -81,6 +114,22 @@ const EnvSchema = z
           'leave TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID blank: anyone can use a demo, and it must never message a real chat',
       });
     }
+    if ((data.SMTP_URL === undefined) !== (data.EMAIL_FROM === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [data.SMTP_URL === undefined ? 'SMTP_URL' : 'EMAIL_FROM'],
+        message:
+          'set SMTP_URL and EMAIL_FROM together, or leave both blank to run without password reset by email',
+      });
+    }
+    if (data.DEMO_MODE && (data.SMTP_URL !== undefined || data.EMAIL_FROM !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['DEMO_MODE'],
+        message:
+          'leave SMTP_URL and EMAIL_FROM blank: anyone can use a demo, and it must never send mail',
+      });
+    }
     if (data.NODE_ENV === 'production' && !data.DASHBOARD_ORIGIN && !data.BETTER_AUTH_URL) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -98,6 +147,7 @@ const requiredMessage: z.core.$ZodErrorMap = (i) =>
 export type AppConfig = z.infer<typeof EnvSchema> & {
   trustedOrigins: string[];
   telegram: { botToken: string; chatId: number } | null;
+  mail: { smtpUrl: string; from: string } | null;
 };
 
 export function parseConfig(env: Record<string, string | undefined>): AppConfig {
@@ -127,6 +177,10 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     data.TELEGRAM_BOT_TOKEN !== undefined && data.TELEGRAM_CHAT_ID !== undefined
       ? { botToken: data.TELEGRAM_BOT_TOKEN, chatId: data.TELEGRAM_CHAT_ID }
       : null;
+  const mail =
+    data.SMTP_URL !== undefined && data.EMAIL_FROM !== undefined
+      ? { smtpUrl: data.SMTP_URL, from: data.EMAIL_FROM }
+      : null;
   return {
     ...data,
     // A demo's visitors write the notifications: they must never reach a model.
@@ -134,6 +188,7 @@ export function parseConfig(env: Record<string, string | undefined>): AppConfig 
     DASHBOARD_ORIGIN: dashboardOrigin,
     trustedOrigins,
     telegram,
+    mail,
   };
 }
 

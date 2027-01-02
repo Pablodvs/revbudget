@@ -227,6 +227,8 @@ export const MetaSchema = z.object({
   // ISO time of the next nightly demo reset.
   resetsAt: z.string().nullable(),
   samples: z.array(DemoSampleSchema),
+  // Whether "Forgot password?" works: mail is configured, and never in a demo.
+  passwordReset: z.boolean(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 

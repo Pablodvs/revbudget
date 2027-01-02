@@ -51,7 +51,13 @@ describe('GET /api/meta', () => {
   test('outside demo mode it publishes nothing', async () => {
     const res = await app.request('/api/meta');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ demo: false, demoLogin: null, resetsAt: null, samples: [] });
+    expect(await res.json()).toEqual({
+      demo: false,
+      demoLogin: null,
+      resetsAt: null,
+      samples: [],
+      passwordReset: true,
+    });
   });
 
   test('in demo mode it publishes the demo login and samples, without a session', async () => {
@@ -62,6 +68,7 @@ describe('GET /api/meta', () => {
     expect(meta.demo).toBe(true);
     expect(meta.demoLogin).toEqual({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
     expect(meta.samples).toEqual(DEMO_SAMPLES);
+    expect(meta.passwordReset).toBe(false);
     // The next nightly reset, within a day.
     const resetsIn = Date.parse(meta.resetsAt ?? '') - Date.now();
     expect(resetsIn > 0 && resetsIn <= 25 * 60 * 60 * 1000).toBe(true);

@@ -16,6 +16,7 @@
     "drizzle-orm": "^0.45.4",
     "grammy": "^1.46.0",
     "hono": "^4.13.13",
+    "nodemailer": "11.4.1",
     "shared": "workspace:*",
     "zod": "^4.6.7"
   },

@@ -177,6 +177,8 @@ describe('seedDemoIfEmpty', () => {
         DEMO_MODE: 'true',
         TELEGRAM_BOT_TOKEN: '',
         TELEGRAM_CHAT_ID: '',
+        SMTP_URL: '',
+        EMAIL_FROM: '',
       });
       const output = boot.stderr.toString() + boot.stdout.toString();
       expect(output).toContain('this database has transactions and no demo@example.com user');

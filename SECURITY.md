@@ -18,7 +18,7 @@ RevBudget is a single-tenant, invite-only personal finance app. It runs as one c
 
 - **Transaction history.** Merchants, amounts and raw notification text are financial PII.
 - **User sessions.** Any signed-in user can read and change all the data.
-- **Secrets:** `BETTER_AUTH_SECRET`, `WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN` and `TUNNEL_TOKEN`.
+- **Secrets:** `BETTER_AUTH_SECRET`, `WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `SMTP_URL` and `TUNNEL_TOKEN`.
 - **Ledger integrity.** Budgets and stats are only worth something if the amounts are right.
 
 ### Trust boundaries
@@ -29,6 +29,7 @@ RevBudget is a single-tenant, invite-only personal finance app. It runs as one c
 | Dashboard and management API (`/api/*`) | Invited users' browsers | better-auth session cookie | Sign-up disabled, Origin check, `SameSite=Lax`, sign-in rate limit |
 | Webhook (`POST /api/webhook/revolut`) | The Android companion app | `X-Webhook-Secret` (timing-safe compare) | Per-IP rate limit before the secret check, Zod-validated body, linear-time parser |
 | Telegram bot | Telegram (outbound long polling) | Chat-id allowlist | Checked on every update including button callbacks; callback data parsed with anchored patterns and re-read from the DB |
+| Mail (optional, outbound SMTP) | The mail provider | TLS certificate | Only password reset links are sent; no login or message goes over an unencrypted connection, except to localhost |
 | LLM fallback (Ollama) | A model on a private network | Network isolation only | Output treated as untrusted: re-parsed, round-trip checked, and always sent for human confirmation |
 | Container → host | The app process | n/a | Non-root, `cap_drop: ALL`, `no-new-privileges`, app code read-only for the runtime user, memory and PID limits |
 
@@ -48,6 +49,7 @@ The public demo runs the same code with `DEMO_MODE=true` and publishes its login
 - **A shared, non-admin login.** `demo@example.com` / `revbudget-demo` has the `user` role, so it can't manage users.
 - **Account changes blocked by an allowlist.** Under `/api/auth/*`, only `POST sign-in/email`, `POST sign-out` and `GET get-session` get through. Anything else, such as a password change that would lock every other visitor out, answers 403 `demo_locked`. An allowlist fails closed, so an endpoint added by a better-auth upgrade is blocked too.
 - **No Telegram.** The server refuses to start with `DEMO_MODE` and Telegram configured, so the demo can't reach a real chat.
+- **No mail.** It refuses to start with SMTP configured too, and the allowlist above blocks the password reset endpoints.
 - **No Ollama.** `OLLAMA_ENABLED` is forced to `false`, so public input never reaches a model.
 - **A session-bound, rate-limited simulator.** `POST /api/demo/notifications` exists only in demo mode, needs a signed-in session and accepts at most 500 characters. It feeds the same linear-time parser as the webhook, without needing the webhook secret.
 - **Bounded writes.** In demo mode, mutating API calls are rate-limited per client IP, and hard caps on transactions, parse failures, wallets and rules hold even against many IPs. Past a cap, creating answers 403 `demo_full` until the reset. That keeps both the dashboard's queries and the reset fast.
@@ -62,6 +64,13 @@ Remaining risks, accepted:
 
 - **Sessions:** better-auth cookie sessions: `HttpOnly`, `SameSite=Lax`, `Secure` with the `__Secure-` prefix in production, and a 7-day expiry. Banning or removing a user revokes their sessions immediately.
 - **Sign-in:** limited to 5 attempts per minute per IP, with no account enumeration.
+- **Password reset:** off unless SMTP is configured.
+  - Requests are limited to 3 per minute per IP and answer the same whether or not the account exists, without waiting for the mail server.
+  - Links work once, for 1 hour. The database stores only a hash of the token.
+  - The link's origin comes from config, never from the request, and the token travels in the URL fragment, so it reaches no server or proxy log.
+  - Using a link ends all of the user's sessions.
+  - Logs carry only error codes: no recipient, link or SMTP login.
+  - Whoever reads a user's mailbox (or the mail provider's systems) can take over their account.
 - **CORS and CSRF:** an exact-match origin allowlist (`DASHBOARD_ORIGIN`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`), with localhost never trusted in production. better-auth checks the Origin header, and the custom routes are JSON-only.
 - **Webhook:**
   - A token bucket (60 requests/min per IP, idle entries evicted, IPv6 keyed by /64) runs *before* the constant-time secret check.

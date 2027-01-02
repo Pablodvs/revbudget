@@ -3,6 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { admin } from 'better-auth/plugins';
 import { config } from '../config';
 import { db } from '../db';
+import { sendPasswordReset } from '../services/mail';
 import { CLIENT_IP_HEADER } from './client-ip';
 
 export const auth = betterAuth({
@@ -26,7 +27,19 @@ export const auth = betterAuth({
     autoSignIn: false,
     disableSignUp: true,
     minPasswordLength: 12,
+    // Left out without mail: /request-password-reset then answers 400.
+    sendResetPassword: config.mail
+      ? async ({ user, token }) => {
+          // Not awaited: better-auth answers only once this resolves, so a known
+          // email would take as long as the mail server, and an unknown one not.
+          void sendPasswordReset(user.email, token);
+        }
+      : undefined,
+    revokeSessionsOnPasswordReset: true,
   },
+  // Reset tokens are stored hashed, so a leaked database or backup holds no
+  // usable link.
+  verification: { storeIdentifier: 'hashed' },
   session: {
     // A week, slid forward at most once a day while in use.
     expiresIn: 60 * 60 * 24 * 7,
