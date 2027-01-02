@@ -8,17 +8,20 @@ const router = useRouter();
 const route = useRoute();
 const meta = useMeta();
 const demoLogin = computed(() => (meta.data.value?.demo ? meta.data.value.demoLogin : null));
-const email = ref('');
+const login = ref('');
 const password = ref('');
 const submitting = ref(false);
 const error = ref<string | null>(null);
 
-async function signIn(creds: { email: string; password: string }) {
+async function signIn(creds: ({ email: string } | { username: string }) & { password: string }) {
   if (submitting.value) return;
   submitting.value = true;
   error.value = null;
   try {
-    const res = await authClient.signIn.email(creds);
+    const res =
+      'email' in creds
+        ? await authClient.signIn.email(creds)
+        : await authClient.signIn.username(creds);
     if (res.error) {
       error.value = res.error.message ?? 'sign-in failed';
       return;
@@ -33,7 +36,12 @@ async function signIn(creds: { email: string; password: string }) {
 }
 
 function submit() {
-  return signIn({ email: email.value.trim(), password: password.value });
+  const id = login.value.trim();
+  // Usernames can't contain '@'.
+  return signIn({
+    ...(id.includes('@') ? { email: id } : { username: id }),
+    password: password.value,
+  });
 }
 </script>
 
@@ -81,11 +89,13 @@ function submit() {
         or use an account
       </p>
       <label class="block space-y-1">
-        <span class="text-sm text-zinc-400">Email</span>
+        <span class="text-sm text-zinc-400">Email or username</span>
         <input
-          v-model="email"
-          type="email"
-          autocomplete="email"
+          v-model="login"
+          type="text"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
           required
           autofocus
           class="w-full px-3 py-2 rounded-md bg-zinc-900 border border-zinc-800 focus:border-zinc-600 focus:outline-none"

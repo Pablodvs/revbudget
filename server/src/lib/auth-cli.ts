@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { admin } from 'better-auth/plugins';
+import { admin, username } from 'better-auth/plugins';
 
 // CLI-only auth instance used by `bunx better-auth generate`. The CLI's jiti
 // loader can't resolve `bun:sqlite`, so we cannot import the real `db`. Schema
@@ -16,5 +16,5 @@ export const auth = betterAuth({
     autoSignIn: false,
     disableSignUp: true,
   },
-  plugins: [admin()],
+  plugins: [admin(), username({ displayUsername: false })],
 });

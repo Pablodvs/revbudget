@@ -61,7 +61,7 @@ Remaining risks, accepted:
 ## Controls summary
 
 - **Sessions:** better-auth cookie sessions: `HttpOnly`, `SameSite=Lax`, `Secure` with the `__Secure-` prefix in production, and a 7-day expiry. Banning or removing a user revokes their sessions immediately.
-- **Sign-in:** limited to 5 attempts per minute per IP, with no account enumeration.
+- **Sign-in:** by email or username, each limited to 5 attempts per minute per IP (so 10 in total), with no account enumeration. better-auth's public `is-username-available` endpoint is disabled.
 - **CORS and CSRF:** an exact-match origin allowlist (`DASHBOARD_ORIGIN`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`), with localhost never trusted in production. better-auth checks the Origin header, and the custom routes are JSON-only.
 - **Webhook:**
   - A token bucket (60 requests/min per IP, idle entries evicted, IPv6 keyed by /64) runs *before* the constant-time secret check.

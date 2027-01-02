@@ -6,6 +6,7 @@ type AdminUser = {
   id: string;
   email: string;
   name: string;
+  username?: string | null;
   role?: string | null;
   banned?: boolean | null;
   createdAt: string | Date;
@@ -19,6 +20,7 @@ const loading = ref(false);
 const listError = ref<string | null>(null);
 
 const newEmail = ref('');
+const newUsername = ref('');
 const newPassword = ref('');
 const newName = ref('');
 const newRole = ref<'user' | 'admin'>('user');
@@ -46,18 +48,22 @@ async function add() {
   if (submitting.value) return;
   submitting.value = true;
   formError.value = null;
+  const username = newUsername.value.trim();
   try {
     const res = await authClient.admin.createUser({
       email: newEmail.value.trim(),
       password: newPassword.value,
       name: newName.value.trim() || newEmail.value.split('@')[0] || newEmail.value,
       role: newRole.value,
+      // Left out when blank: better-auth would store '', which only one user can have.
+      data: username ? { username } : undefined,
     });
     if (res.error) {
       formError.value = res.error.message ?? 'create failed';
       return;
     }
     newEmail.value = '';
+    newUsername.value = '';
     newPassword.value = '';
     newName.value = '';
     newRole.value = 'user';
@@ -66,6 +72,29 @@ async function add() {
     formError.value = err instanceof Error ? err.message : 'create failed';
   } finally {
     submitting.value = false;
+  }
+}
+
+async function editUsername(u: AdminUser) {
+  const input = prompt(
+    `Username for ${u.email} (3 to 30 letters, digits, "_" or "."):`,
+    u.username ?? '',
+  );
+  const username = input?.trim().toLowerCase();
+  // better-auth would store a blank one as '' and reject an unchanged one as taken.
+  if (!username || username === u.username) return;
+  listError.value = null;
+  try {
+    const res = await authClient.admin.updateUser({ userId: u.id, data: { username } });
+    if (res.error) {
+      // No message when it's the signed-in admin's own username: better-auth's
+      // duplicate check misses that case and the unique index refuses it.
+      listError.value = res.error.message ?? 'username not changed: it may already be taken';
+      return;
+    }
+    await refresh();
+  } catch (err) {
+    listError.value = err instanceof Error ? err.message : 'username not changed';
   }
 }
 
@@ -96,13 +125,25 @@ onMounted(refresh);
 
     <section class="space-y-3 p-4 rounded-xl border border-zinc-800 bg-zinc-950">
       <h2 class="text-sm font-medium text-zinc-200">Add user</h2>
-      <form class="grid gap-3 md:grid-cols-5 md:items-end" @submit.prevent="add">
+      <form class="grid gap-3 md:grid-cols-6 md:items-end" @submit.prevent="add">
         <label class="md:col-span-2 space-y-1">
           <span class="text-xs text-zinc-400">Email</span>
           <input
             v-model="newEmail"
             type="email"
             required
+            class="w-full px-3 py-2 rounded-md bg-zinc-900 border border-zinc-800 focus:border-zinc-600 focus:outline-none"
+          />
+        </label>
+        <label class="space-y-1">
+          <span class="text-xs text-zinc-400">Username (optional)</span>
+          <input
+            v-model="newUsername"
+            type="text"
+            autocapitalize="none"
+            spellcheck="false"
+            pattern="[A-Za-z0-9_.]{3,30}"
+            title="3 to 30 letters, digits, _ or ."
             class="w-full px-3 py-2 rounded-md bg-zinc-900 border border-zinc-800 focus:border-zinc-600 focus:outline-none"
           />
         </label>
@@ -134,11 +175,11 @@ onMounted(refresh);
             <option value="admin">admin</option>
           </select>
         </label>
-        <p v-if="formError" class="md:col-span-5 text-sm text-red-400">{{ formError }}</p>
+        <p v-if="formError" class="md:col-span-6 text-sm text-red-400">{{ formError }}</p>
         <button
           type="submit"
           :disabled="submitting"
-          class="md:col-span-5 px-3 py-2 rounded-md bg-zinc-100 text-zinc-900 font-medium hover:bg-zinc-50 disabled:opacity-50"
+          class="md:col-span-6 px-3 py-2 rounded-md bg-zinc-100 text-zinc-900 font-medium hover:bg-zinc-50 disabled:opacity-50"
         >
           {{ submitting ? 'Adding…' : 'Add user' }}
         </button>
@@ -154,6 +195,7 @@ onMounted(refresh);
           <thead class="bg-zinc-900 text-zinc-400">
             <tr>
               <th class="text-left px-3 py-2">Email</th>
+              <th class="text-left px-3 py-2">Username</th>
               <th class="text-left px-3 py-2">Name</th>
               <th class="text-left px-3 py-2">Role</th>
               <th class="text-right px-3 py-2"></th>
@@ -162,12 +204,19 @@ onMounted(refresh);
           <tbody>
             <tr v-for="u in users" :key="u.id" class="border-t border-zinc-800">
               <td class="px-3 py-2">{{ u.email }}</td>
+              <td class="px-3 py-2 text-zinc-400">{{ u.username ?? '—' }}</td>
               <td class="px-3 py-2 text-zinc-400">{{ u.name }}</td>
               <td class="px-3 py-2 text-zinc-400">{{ u.role ?? 'user' }}</td>
-              <td class="px-3 py-2 text-right">
+              <td class="px-3 py-2 text-right whitespace-nowrap">
+                <button
+                  class="text-xs text-zinc-400 hover:text-zinc-100"
+                  @click="editUsername(u)"
+                >
+                  {{ u.username ? 'Change username' : 'Set username' }}
+                </button>
                 <button
                   v-if="u.id !== selfId"
-                  class="text-xs text-red-400 hover:text-red-300"
+                  class="ml-3 text-xs text-red-400 hover:text-red-300"
                   @click="remove(u.id, u.email)"
                 >
                   Remove

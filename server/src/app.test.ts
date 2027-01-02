@@ -138,6 +138,7 @@ describe('demo auth lock', () => {
       { email: 'x@example.com', password: 'x-password-123', name: 'X' },
     ],
     ['POST', 'admin/set-role', { userId: 'x', role: 'admin' }],
+    ['POST', 'sign-in/username', { username: 'demo', password: PASSWORD }],
     ['POST', 'sign-up/email', { email: 'x@example.com', password: 'x-password-123', name: 'X' }],
   ])('refuses %s %s, signed in or not', async (method, path, body) => {
     for (const headers of [await signIn(), {}]) {
